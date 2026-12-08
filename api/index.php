@@ -1,9 +1,8 @@
 <?php
 // ── CONFIG ──────────────────────────────────────────────────
-$GAS = 'https://script.google.com/macros/s/AKfycbx4QeGCzc7AZv9q87vowL0EjMmC8LFi9RJcrjLBO-R-5ghLo2VBixTLaiGpwf6VsNTI/exec';
+$GAS = 'https://google.com';
 // ────────────────────────────────────────────────────────────
 
-$self  = basename(__FILE__);
 $debug = isset($_GET['debug']);
 $d     = null;
 $steps = [];
@@ -126,7 +125,7 @@ function curlGet($url) {
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 30, // GAS bisa lambat (cold start)
+        CURLOPT_TIMEOUT        => 10,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_SSL_VERIFYPEER => false,
         CURLOPT_HTTPHEADER     => [
@@ -138,7 +137,6 @@ function curlGet($url) {
     $res  = curl_exec($ch);
     $err  = curl_error($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
 
     if ($err) return json_encode(['_curl_error' => $err, '_http_code' => $code]);
     return ($res && $code >= 200 && $code < 400) ? $res : null;
@@ -150,8 +148,8 @@ function curlGet($url) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TikTok Live</title>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/flv.js@latest/dist/flv.min.js"></script>
+<script src="https://jsdelivr.net"></script>
+<script src="https://jsdelivr.net"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#111;color:#fff;font-family:sans-serif;
@@ -163,7 +161,7 @@ input{flex:1;padding:10px;border-radius:8px;border:1px solid #333;
 background:#222;color:#fff;font-size:16px}
 button{padding:10px 16px;border:none;border-radius:8px;
 background:#fe2c55;color:#fff;font-size:16px;cursor:pointer}
-video{width:100%;max-width:380px;border-radius:12px;background:#0}
+video{width:100%;max-width:380px;border-radius:12px;background:#000}
 #st{margin-top:10px;font-size:14px;color:#aaa;text-align:center}
 .live{color:#fe2c55;font-weight:bold}
 .off{color:#666}
@@ -177,11 +175,11 @@ border-radius:8px;max-height:300px;overflow-y:auto}
 </head>
 <body>
 <h1>📺 TikTok Live</h1>
-<form class="row" method="get" action="<?= htmlspecialchars($self) ?>">
+<form class="row" method="get" action="/">
 <input name="u" placeholder="username" value="<?= htmlspecialchars($u ?? '') ?>">
+<?php if ($debug): ?><input type="hidden" name="debug" value="1"><?php endif; ?>
 <button>▶</button>
 </form>
-<?php if ($debug): ?><input type="hidden" name="debug" value="1"><?php endif; ?>
 <video id="v" controls autoplay playsinline></video>
 <div id="st"></div>
 <div class="lk" id="lk"></div>
@@ -235,4 +233,4 @@ if (d.status === 'live') {
 <?php endif; ?>
 </script>
 </body>
-</html>   
+</html>
