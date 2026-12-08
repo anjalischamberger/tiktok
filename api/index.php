@@ -276,10 +276,10 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
   </div>
 </header>
 
-<form class="search-wrap" method="get" action="<?= htmlspecialchars($self, ENT_QUOTES, 'UTF-8') ?>" id="searchForm">
+<form class="search-wrap" method="get" action="<?php echo htmlspecialchars($self, ENT_QUOTES, 'UTF-8'); ?>" id="searchForm">
   <div class="search-box">
     <span class="material-icons">search</span>
-    <input name="u" id="searchInput" placeholder="Masukkan username… (tekan / untuk fokus)" value="<?= htmlspecialchars($u, ENT_QUOTES, 'UTF-8') ?>" autocomplete="off">
+    <input name="u" id="searchInput" placeholder="Masukkan username… (tekan / untuk fokus)" value="<?php echo htmlspecialchars($u, ENT_QUOTES, 'UTF-8'); ?>" autocomplete="off">
   </div>
   <button type="submit" class="search-btn"><span class="material-icons">play_arrow</span></button>
   <?php if ($debug): ?><input type="hidden" name="debug" value="1"><?php endif; ?>
@@ -317,9 +317,18 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
 <div class="toast" id="toast"></div>
 
 <script>
+<?php
+if ($d !== null) {
+    $jsData = json_encode($d, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES);
+    $jsGas  = json_encode(GAS);
+    $jsRoom = json_encode($d['room_id'] ?? '');
+    echo "var d = " . $jsData . ";\n";
+    echo "var GAS_URL = " . $jsGas . ";\n";
+    echo "var ROOM_ID = " . $jsRoom . ";\n";
+}
+?>
 <?php if ($d !== null): ?>
 (function(){
-  const d = <?= json_encode($d, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) ?>;
   const ph   = document.getElementById('ph');
   const v    = document.getElementById('v');
   const info = document.getElementById('info');
@@ -348,7 +357,7 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
     const h = JSON.parse(localStorage.getItem('tt_live_history') || '[]');
     const el = document.getElementById('history');
     if (h.length) {
-      el.innerHTML = h.map(u => `<span class="chip" data-u="${esc(u)}">@${esc(u)}</span>`).join('');
+      el.innerHTML = h.map(u => '<span class="chip" data-u="' + esc(u) + '">@' + esc(u) + '</span>').join('');
       el.querySelectorAll('.chip').forEach(c => {
         c.onclick = () => { document.getElementById('searchInput').value = c.dataset.u; document.getElementById('searchForm').submit(); };
       });
@@ -399,7 +408,7 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
   };
 
   // ── Debug ──
-  if (d.steps?.length) { dbg.textContent = d.steps.join('\n\n'); dbg.classList.add('show'); }
+  if (d.steps && d.steps.length) { dbg.textContent = d.steps.join('\n\n'); dbg.classList.add('show'); }
 
   // ── Main Logic ──
   if (d.status === 'live') {
@@ -409,12 +418,11 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
     actions.style.display = 'flex';
     saveHistory(d.username);
 
-    info.innerHTML = `
-      <h2>${esc(d.title || d.username)}</h2>
-      <div class="meta">
-        <span class="live-dot">LIVE</span>
-        <span><span class="material-icons" style="font-size:16px;vertical-align:middle">visibility</span> <span id="viewerCount">${fmt(d.viewers)}</span></span>
-      </div>`;
+    info.innerHTML = '<h2>' + esc(d.title || d.username) + '</h2>' +
+      '<div class="meta">' +
+        '<span class="live-dot">LIVE</span>' +
+        '<span><span class="material-icons" style="font-size:16px;vertical-align:middle">visibility</span> <span id="viewerCount">' + fmt(d.viewers) + '</span></span>' +
+      '</div>';
 
     // Quality selector
     const allUrls = [];
@@ -423,7 +431,7 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
 
     if (allUrls.length >= 1) {
       qbar.style.display = 'flex';
-      qsel.innerHTML = allUrls.map((x,i) => `<option value="${i}" ${i===0?'selected':''}>${esc(x.label)}</option>`).join('');
+      qsel.innerHTML = allUrls.map((x,i) => '<option value="' + i + '"' + (i===0?' selected':'') + '>' + esc(x.label) + '</option>').join('');
       if (allUrls.length === 1) qsel.disabled = true;
       qsel.onchange = () => {
         const item = allUrls[+qsel.value];
@@ -437,9 +445,9 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
     // Poll viewer count every 30s
     pollTimer = setInterval(async () => {
       try {
-        const r = await fetch('<?= GAS ?>?action=stream&room_id=<?= urlencode($d['room_id']) ?>');
+        const r = await fetch(GAS_URL + '?action=stream&room_id=' + encodeURIComponent(ROOM_ID));
         const j = await r.json();
-        const viewers = j.data?.stats?.total_viewer ?? j.data?.user_count;
+        const viewers = (j.data && j.data.stats && j.data.stats.total_viewer) || j.data.user_count;
         if (viewers !== undefined) {
           const el = document.getElementById('viewerCount');
           if (el) el.textContent = fmt(viewers);
@@ -450,16 +458,16 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
   } else if (d.status === 'offline') {
     ph.querySelector('p').textContent = 'Stream offline';
     ph.querySelector('.material-icons').textContent = 'pause_circle';
-    info.innerHTML = '<span class="offline">⚫ Offline — cek otomatis setiap 15 detik…</span>';
+    info.innerHTML = '<span class="offline">\u26AB Offline \u2014 cek otomatis setiap 15 detik\u2026</span>';
 
     let offlinePolls = 0;
     pollTimer = setInterval(async () => {
       offlinePolls++;
       if (offlinePolls > 20) { clearInterval(pollTimer); return; }
       try {
-        const r = await fetch('<?= GAS ?>?action=stream&room_id=<?= urlencode($d['room_id']) ?>');
+        const r = await fetch(GAS_URL + '?action=stream&room_id=' + encodeURIComponent(ROOM_ID));
         const j = await r.json();
-        if (j.data?.status === 2) {
+        if (j.data && j.data.status === 2) {
           clearInterval(pollTimer);
           location.reload();
         }
@@ -469,7 +477,7 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
   } else {
     ph.querySelector('p').textContent = d.error || 'Error';
     ph.querySelector('.material-icons').textContent = 'error_outline';
-    info.innerHTML = `<span class="error-msg">⚠️ ${esc(d.error || 'Error')}</span>`;
+    info.innerHTML = '<span class="error-msg">\u26A0\uFE0F ' + esc(d.error || 'Error') + '</span>';
   }
 
   // ── Player ──
@@ -492,7 +500,7 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
           hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(()=>{}));
           hls.on(Hls.Events.ERROR, (_, data) => {
             if (data.fatal) {
-              info.innerHTML += `<br><span style="color:#f44;font-size:13px">HLS: ${data.type}/${data.details}</span>`;
+              info.innerHTML += '<br><span style="color:#f44;font-size:13px">HLS: ' + data.type + '/' + data.details + '</span>';
               autoRetry();
             }
           });
@@ -503,12 +511,12 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
     } else {
       loadScript('https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js', () => {
         if (flvjs.isSupported()) {
-          flvPlayer = flvjs.createPlayer({ type:'flv', url, hasAudio:true });
+          flvPlayer = flvjs.createPlayer({ type:'flv', url: url, hasAudio:true });
           flvPlayer.attachMediaElement(v);
           flvPlayer.load();
           flvPlayer.play().catch(()=>{});
           flvPlayer.on(flvjs.Events.ERROR, (t,dt) => {
-            info.innerHTML += `<br><span style="color:#f44;font-size:13px">FLV: ${t}/${dt}</span>`;
+            info.innerHTML += '<br><span style="color:#f44;font-size:13px">FLV: ' + t + '/' + dt + '</span>';
             autoRetry();
           });
         }
@@ -518,12 +526,12 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
 
   function autoRetry(){
     if (retryCount >= MAX_RETRY) {
-      info.innerHTML += `<br><span style="color:#f44;font-size:13px">Gagal reconnect setelah ${MAX_RETRY}x. Silakan refresh halaman.</span>`;
+      info.innerHTML += '<br><span style="color:#f44;font-size:13px">Gagal reconnect setelah ' + MAX_RETRY + 'x. Silakan refresh halaman.</span>';
       return;
     }
     retryCount++;
     const delay = retryCount * 2000;
-    showToast(`Reconnect dalam ${delay/1000}s…`);
+    showToast('Reconnect dalam ' + (delay/1000) + 's\u2026');
     setTimeout(() => {
       const type = d.m3u8_url ? 'hls' : 'flv';
       const url  = d.m3u8_url || d.flv_url;
@@ -541,65 +549,6 @@ body{background:var(--bg);color:var(--text);font-family:'Roboto',system-ui,sans-
     stopPlayer();
     if (pollTimer) clearInterval(pollTimer);
   });
-})();
-<?php endif; ?>
-</script>
-</body>
-</html>   lay = 'none';
-    v.style.display = 'block';
-    info.innerHTML = `
-      <h2>${esc(d.title || d.username)}</h2>
-      <div class="meta">
-        <span class="live-dot">LIVE</span>
-        <span><span class="material-icons" style="font-size:16px;vertical-align:middle">visibility</span> ${fmt(d.viewers)}</span>
-      </div>`;
-    loadPlayer(d);
-  } else if (d.status === 'offline') {
-    ph.querySelector('p').textContent = 'Stream offline';
-    ph.querySelector('.material-icons').textContent = 'pause_circle';
-    info.innerHTML = '<span class="offline">⚫ Offline</span>';
-  } else {
-    ph.querySelector('p').textContent = d.error || 'Error';
-    ph.querySelector('.material-icons').textContent = 'error_outline';
-    info.innerHTML = `<span class="error-msg">⚠️ ${esc(d.error || 'Error')}</span>`;
-  }
-
-  function esc(s){const t=document.createElement('span');t.textContent=s;return t.innerHTML}
-  function fmt(n){return n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':n}
-
-  function loadPlayer(d){
-    if (d.m3u8_url) {
-      loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js', () => {
-        if (Hls.isSupported()) {
-          const hls = new Hls({ maxBufferLength: 10 });
-          hls.loadSource(d.m3u8_url);
-          hls.attachMedia(v);
-          hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(()=>{}));
-          hls.on(Hls.Events.ERROR, (_, data) => {
-            if (data.fatal) info.innerHTML += `<br><span style="color:#f44;font-size:13px">HLS: ${data.type}/${data.details}</span>`;
-          });
-        } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
-          v.src = d.m3u8_url; v.play().catch(()=>{});
-        }
-      });
-    } else if (d.flv_url) {
-      loadScript('https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js', () => {
-        if (flvjs.isSupported()) {
-          const p = flvjs.createPlayer({ type:'flv', url:d.flv_url, hasAudio:false });
-          p.attachMediaElement(v); p.load(); p.play().catch(()=>{});
-          p.on(flvjs.Events.ERROR, (t,dt) => {
-            info.innerHTML += `<br><span style="color:#f44;font-size:13px">FLV: ${t}/${dt}</span>`;
-          });
-        }
-      });
-    }
-  }
-
-  function loadScript(src, cb){
-    const s = document.createElement('script');
-    s.src = src; s.onload = cb;
-    document.head.appendChild(s);
-  }
 })();
 <?php endif; ?>
 </script>
