@@ -1,27 +1,30 @@
 <?php
 // ── CONFIG ──────────────────────────────────────────────────
-$GAS = 'https://google.com';
+const GAS = 'https://script.google.com/macros/s/AKfycbx4QeGCzc7AZv9q87vowL0EjMmC8LFi9RJcrjLBO-R-5ghLo2VBixTLaiGpwf6VsNTI/exec';
 // ────────────────────────────────────────────────────────────
 
+$self  = basename(__FILE__);
 $debug = isset($_GET['debug']);
 $d     = null;
 $steps = [];
+$u     = '';
 
 if (isset($_GET['u'])) {
     $u = ltrim(trim($_GET['u']), '@');
     $d = getStream($u, $steps, $debug);
 }
 
-function getStream($u, &$steps, $debug) {
+function getStream(string $u, array &$steps, bool $debug): array
+{
     // === STEP 1: Room ID ===
     $roomId = null;
-    $url1 = $GLOBALS['GAS'] . '?action=room&uniqueId=' . urlencode($u);
-    $r1   = curlGet($url1);
-    $steps[] = '1/room: ' . substr($r1 ?: '(null)', 0, 300);
+    $url1   = GAS . '?action=room&uniqueId=' . urlencode($u);
+    $r1     = curlGet($url1);
+    $steps[] = '1/room: ' . substr($r1 ?? '(null)', 0, 300);
 
-    if ($r1) {
+    if ($r1 !== null) {
         $j1 = json_decode($r1, true);
-        if ($j1) {
+        if (is_array($j1)) {
             $roomId = $j1['room_id']
                    ?? $j1['data']['roomId']
                    ?? $j1['data']['room_id']
@@ -32,20 +35,20 @@ function getStream($u, &$steps, $debug) {
         }
     }
 
-    if (!$roomId) {
+    if (empty($roomId)) {
         return ['status' => 'error', 'error' => 'Room ID tidak ditemukan', 'steps' => $steps];
     }
     $steps[] = "room_id: $roomId";
 
     // === STEP 2: Stream info ===
-    $url2 = $GLOBALS['GAS'] . '?action=stream&room_id=' . urlencode($roomId);
+    $url2 = GAS . '?action=stream&room_id=' . urlencode($roomId);
     $res  = curlGet($url2);
-    $steps[] = '2/stream: ' . substr($res ?: '(null)', 0, 300);
+    $steps[] = '2/stream: ' . substr($res ?? '(null)', 0, 300);
 
     $data = json_decode($res, true);
-    $room = $data['data'] ?? null;
+    $room = is_array($data) ? ($data['data'] ?? null) : null;
 
-    if (!$room) {
+    if (!is_array($room)) {
         return ['status' => 'error', 'error' => 'Gagal fetch stream', 'steps' => $steps];
     }
 
@@ -62,7 +65,7 @@ function getStream($u, &$steps, $debug) {
         $su = json_decode($su, true);
     }
 
-    if ($su && is_array($su)) {
+    if (is_array($su)) {
         if ($debug) {
             $steps[] = 'stream_url keys: ' . implode(', ', array_keys($su));
         }
@@ -70,7 +73,7 @@ function getStream($u, &$steps, $debug) {
         if (!empty($su['hls_pull_url']) && is_string($su['hls_pull_url'])) {
             $m3u8 = $su['hls_pull_url'];
         }
-        if (!$m3u8 && !empty($su['hls_pull_url_map']) && is_array($su['hls_pull_url_map'])) {
+        if ($m3u8 === '' && !empty($su['hls_pull_url_map']) && is_array($su['hls_pull_url_map'])) {
             $m3u8 = reset($su['hls_pull_url_map']);
         }
 
@@ -83,13 +86,13 @@ function getStream($u, &$steps, $debug) {
                     break;
                 }
             }
-            if (!$flv) {
+            if ($flv === '') {
                 $first = reset($flvMap);
                 if (is_string($first)) $flv = $first;
             }
         }
 
-        if (!$m3u8 && !$flv && !empty($su['live_core_sdk_pull_url'])) {
+        if ($m3u8 === '' && $flv === '' && !empty($su['live_core_sdk_pull_url'])) {
             $core = $su['live_core_sdk_pull_url'];
             if (is_array($core)) {
                 $first = reset($core);
@@ -104,7 +107,7 @@ function getStream($u, &$steps, $debug) {
         }
     }
 
-    if (!$m3u8 && !$flv) {
+    if ($m3u8 === '' && $flv === '') {
         $steps[] = 'stream_url raw: ' . json_encode($su);
         return ['status' => 'error', 'error' => 'Stream URL kosong', 'steps' => $steps];
     }
@@ -121,11 +124,13 @@ function getStream($u, &$steps, $debug) {
     ];
 }
 
-function curlGet($url) {
+function curlGet(string $url): ?string
+{
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 10,
+        CURLOPT_TIMEOUT        => 30,
+        CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_SSL_VERIFYPEER => false,
         CURLOPT_HTTPHEADER     => [
@@ -134,12 +139,17 @@ function curlGet($url) {
             'Accept: application/json, text/plain, */*',
         ],
     ]);
+
     $res  = curl_exec($ch);
     $err  = curl_error($ch);
-    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    unset($ch);
 
-    if ($err) return json_encode(['_curl_error' => $err, '_http_code' => $code]);
-    return ($res && $code >= 200 && $code < 400) ? $res : null;
+    if ($err !== '') {
+        return json_encode(['_curl_error' => $err, '_http_code' => $code]);
+    }
+
+    return ($res !== false && $code >= 200 && $code < 400) ? $res : null;
 }
 ?>
 <!DOCTYPE html>
@@ -148,8 +158,8 @@ function curlGet($url) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TikTok Live</title>
-<script src="https://jsdelivr.net"></script>
-<script src="https://jsdelivr.net"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/flv.js@latest/dist/flv.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#111;color:#fff;font-family:sans-serif;
@@ -161,7 +171,7 @@ input{flex:1;padding:10px;border-radius:8px;border:1px solid #333;
 background:#222;color:#fff;font-size:16px}
 button{padding:10px 16px;border:none;border-radius:8px;
 background:#fe2c55;color:#fff;font-size:16px;cursor:pointer}
-video{width:100%;max-width:380px;border-radius:12px;background:#000}
+video{width:100%;max-width:380px;border-radius:12px;background:#0}
 #st{margin-top:10px;font-size:14px;color:#aaa;text-align:center}
 .live{color:#fe2c55;font-weight:bold}
 .off{color:#666}
@@ -175,19 +185,19 @@ border-radius:8px;max-height:300px;overflow-y:auto}
 </head>
 <body>
 <h1>📺 TikTok Live</h1>
-<form class="row" method="get" action="/">
-<input name="u" placeholder="username" value="<?= htmlspecialchars($u ?? '') ?>">
-<?php if ($debug): ?><input type="hidden" name="debug" value="1"><?php endif; ?>
+<form class="row" method="get" action="<?= htmlspecialchars($self, ENT_QUOTES, 'UTF-8') ?>">
+<input name="u" placeholder="username" value="<?= htmlspecialchars($u, ENT_QUOTES, 'UTF-8') ?>">
 <button>▶</button>
 </form>
+<?php if ($debug): ?><input type="hidden" name="debug" value="1"><?php endif; ?>
 <video id="v" controls autoplay playsinline></video>
 <div id="st"></div>
 <div class="lk" id="lk"></div>
 <div class="dbg" id="dbg"></div>
 
 <script>
-<?php if ($d): ?>
-var d = <?= json_encode($d) ?>;
+<?php if ($d !== null): ?>
+var d = <?= json_encode($d, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 var st  = document.getElementById('st');
 var lk  = document.getElementById('lk');
 var dbg = document.getElementById('dbg');
@@ -233,4 +243,4 @@ if (d.status === 'live') {
 <?php endif; ?>
 </script>
 </body>
-</html>
+</html>   
